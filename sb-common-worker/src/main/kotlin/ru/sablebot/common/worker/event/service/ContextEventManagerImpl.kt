@@ -173,6 +173,11 @@ class ContextEventManagerImpl @Autowired constructor(
             ThreadPoolTaskExecutor().apply {
                 corePoolSize = workerProperties.events.corePoolSize
                 maxPoolSize = workerProperties.events.maxPoolSize
+                // Bound the queue so back-pressure is real: once core threads are busy and the queue fills,
+                // the default AbortPolicy throws (caught as TaskRejectedException in handle()) rather than
+                // letting the backlog grow unbounded. CallerRunsPolicy is deliberately NOT used here — it would
+                // run the handler on the JDA dispatch thread and risk stalling the shard's heartbeat.
+                setQueueCapacity(workerProperties.events.queueCapacity)
                 setBeanName(name)
                 setThreadNamePrefix(name)
                 initialize()

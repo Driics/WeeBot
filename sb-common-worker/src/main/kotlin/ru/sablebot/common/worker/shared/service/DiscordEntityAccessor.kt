@@ -15,7 +15,6 @@ import ru.sablebot.common.service.ConfigService
 import ru.sablebot.common.service.MemberService
 import ru.sablebot.common.service.UserService
 import java.util.*
-import java.util.concurrent.ConcurrentHashMap
 
 @Service
 open class DiscordEntityAccessor(
@@ -25,11 +24,19 @@ open class DiscordEntityAccessor(
     protected val memberService: MemberService,
     protected val memberRepository: LocalMemberRepository,
 ) {
-    private val userLocks = ConcurrentHashMap<String, Any>()
-    private val memberLocks = ConcurrentHashMap<String, Any>()
+    companion object {
+        private const val LOCK_STRIPES = 256
+    }
 
-    private fun userLockFor(userId: String): Any = userLocks.computeIfAbsent(userId) { Any() }
-    private fun memberLockFor(guildId: Long, userId: String): Any = memberLocks.computeIfAbsent("$guildId:$userId") { Any() }
+    // Fixed pool of lock stripes keyed by hash — bounded (no per-user/member entries accumulating forever),
+    // while still serialising concurrent first-time creation for the same key. Hash collisions merely share a
+    // lock (minor extra contention), harmless for these short create-or-get sections.
+    private val userLocks = Array(LOCK_STRIPES) { Any() }
+    private val memberLocks = Array(LOCK_STRIPES) { Any() }
+
+    private fun stripe(key: String): Int = (key.hashCode() and Int.MAX_VALUE) % LOCK_STRIPES
+    private fun userLockFor(userId: String): Any = userLocks[stripe(userId)]
+    private fun memberLockFor(guildId: Long, userId: String): Any = memberLocks[stripe("$guildId:$userId")]
 
     @Transactional
     open fun getOrCreate(guild: Guild): GuildConfig {

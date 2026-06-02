@@ -54,6 +54,8 @@ class InternalCommandsServiceImplTest {
 
         every { meterRegistry.counter(any(), *anyVararg()) } returns counter
         every { meterRegistry.timer(any(), *anyVararg()) } returns timer
+        // Not on cooldown by default (tryAcquire succeeds), so the command proceeds to execution.
+        every { coolDownManager.tryAcquire(any(), any()) } returns true
 
         service = InternalCommandsServiceImpl(
             workerProperties,

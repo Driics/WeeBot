@@ -34,7 +34,7 @@ open class ApplicationCommandOptions {
         name: String,
         description: String,
         range: IntRange? = null,
-        builder: StringDiscordOptionReference<String>.() -> Unit = {}
+        builder: StringDiscordOptionReference<String?>.() -> Unit = {}
     ) = run {
         require(registeredOptions.none {
             it.name.equals(
@@ -47,7 +47,9 @@ open class ApplicationCommandOptions {
             require(range.first >= 0 && range.first <= range.last) { "Invalid range: $range" }
         }
 
-        StringDiscordOptionReference<String>(name, description, false, range)
+        // Nullable T: an omitted optional option is null at runtime, so the type system must reflect it
+        // (mirrors optionalBoolean/optionalUser/optionalRole). Prevents the hidden `null as String` NPE trap.
+        StringDiscordOptionReference<String?>(name, description, false, range)
     }.apply(builder).also { registeredOptions.add(it) }
 
     fun boolean(name: String, description: String, builder: BooleanDiscordOptionReference<Boolean>.() -> (Unit) = {}) =

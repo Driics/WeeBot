@@ -87,11 +87,10 @@ class InternalCommandsServiceImpl @Autowired constructor(
         if (!checkBotPermissions(event, dslCommand.botPermissions, guild, channel)) return true
 
         val userId = event.user.idLong
-        if (coolDownManager.isOnCooldown(userId, dslCommand.name)) {
+        if (!coolDownManager.tryAcquire(userId, dslCommand.name)) {
             event.reply("Please wait before using this command again.").setEphemeral(true).queue()
             return true
         }
-        coolDownManager.recordUsage(userId, dslCommand.name)
 
         if (workerProperties.commands.invokeLogging) {
             log.info { "Invoke DSL command [${dslCommand.name}]: ${event.options}" }
@@ -111,13 +110,15 @@ class InternalCommandsServiceImpl @Autowired constructor(
         guild: net.dv8tion.jda.api.entities.Guild,
         block: suspend (ApplicationCommandContext, SlashCommandArguments) -> Unit
     ) {
+        // Set MDC on the dispatch thread so CoroutineLauncher's MDCContext() captures it into the command
+        // coroutine (and it survives suspension); clear it here so it never leaks onto a reused dispatch thread.
         MDC.put("commandName", commandName)
         MDC.put("guildId", event.guild?.id ?: "DM")
         MDC.put("userId", event.user.id)
-
-        coroutineLauncher.launchMessageJob(event) {
-            val sample = Timer.start(meterRegistry)
-            try {
+        try {
+            coroutineLauncher.launchMessageJob(event) {
+                val sample = Timer.start(meterRegistry)
+                try {
                 val context = ApplicationCommandContext(
                     event,
                     entityAccessor.getOrCreate(guild),
@@ -159,6 +160,11 @@ class InternalCommandsServiceImpl @Autowired constructor(
                     )
                 )
             }
+            }
+        } finally {
+            MDC.remove("commandName")
+            MDC.remove("guildId")
+            MDC.remove("userId")
         }
     }
 
