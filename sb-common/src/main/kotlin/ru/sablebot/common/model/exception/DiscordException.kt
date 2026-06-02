@@ -2,16 +2,22 @@ package ru.sablebot.common.model.exception
 
 open class DiscordException : Exception {
 
-    private val args: Array<out Any>?
+    /**
+     * MessageFormat arguments for the i18n key carried in [message]. Exposed so the reply layer can
+     * resolve parameterized messages, e.g. messageService.getMessage(message, *arguments).
+     */
+    val arguments: Array<out Any?>
 
-    constructor() {
-        this.args = null
+    constructor() : super() {
+        this.arguments = emptyArray()
     }
 
-    constructor(message: String, vararg args: Any?) : this(message, null, *args)
+    constructor(message: String, vararg args: Any?) : super(message) {
+        this.arguments = args
+    }
 
     constructor(message: String, cause: Throwable?, vararg args: Any?) : super(message, cause) {
-        this.args = arrayOf(args)
+        this.arguments = args
     }
 
     constructor(
@@ -21,6 +27,6 @@ open class DiscordException : Exception {
         writableStackTrace: Boolean,
         vararg args: Any?
     ) : super(message, cause, enableSuppression, writableStackTrace) {
-        this.args = arrayOf(args)
+        this.arguments = args
     }
 }

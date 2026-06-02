@@ -1,16 +1,19 @@
 package ru.sablebot.module.audio.command
 
+import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel
 import org.springframework.stereotype.Component
 import ru.sablebot.common.model.CommandCategory
 import ru.sablebot.common.model.exception.DiscordException
 import ru.sablebot.common.persistence.entity.PlaylistItem
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.common.worker.command.model.SlashCommandArguments
 import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
 import ru.sablebot.module.audio.service.IPlaylistService
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
@@ -18,7 +21,8 @@ import java.util.*
 @Component
 class PlaylistCommand(
     private val playerService: PlayerServiceV4,
-    private val playlistService: IPlaylistService
+    private val playlistService: IPlaylistService,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "playlist", "Manage playlists",
@@ -64,7 +68,7 @@ class PlaylistCommand(
                 val queue = instance.queueSnapshot()
 
                 if (queue.isEmpty()) {
-                    throw DiscordException("The queue is empty. Nothing to save.")
+                    throw DiscordException(AudioMessages.QUEUE_SAVE_EMPTY)
                 }
 
                 context.deferChannelMessage(false)
@@ -83,9 +87,9 @@ class PlaylistCommand(
                 }
 
                 playlistService.create(member, guild, playlistName, items)
-                context.reply(ephemeral = false, "Saved **${queue.size}** track(s) as playlist **$playlistName**.")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.PLAYLIST_SAVED, playlistName, queue.size))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
@@ -111,14 +115,15 @@ class PlaylistCommand(
                     ?: playlists.firstOrNull { nameOrId.toLongOrNull()?.let { id -> it.id == id } == true }
 
                 if (playlist == null) {
-                    throw DiscordException("Playlist not found. Use `/playlist list` to see available playlists.")
+                    throw DiscordException(AudioMessages.PLAYLIST_NOT_FOUND_HINT)
                 }
 
-                val channel = context.channel as TextChannel
+                val channel = context.channel as? TextChannel
+                    ?: throw DiscordException(AudioMessages.ERROR_NOT_TEXT_CHANNEL)
                 playlistService.loadAndPlay(playlist.id!!, guild, member, channel)
-                context.reply(ephemeral = false, "Loading playlist with **${playlist.items.size}** track(s)...")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.PLAYLIST_LOADING, playlist.items.size))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
@@ -134,24 +139,22 @@ class PlaylistCommand(
             try {
                 val member = context.member
                 val guild = context.guild
-                val nameOrId = args[options.name]
 
+                // Playlists are guild-shared (no per-user owner), so destructive deletes require Manage Server.
+                if (!member.hasPermission(Permission.MANAGE_SERVER)) {
+                    throw DiscordException(AudioMessages.ERROR_NO_PERMISSION)
+                }
+
+                val nameOrId = args[options.name]
                 val playlists = playlistService.getByGuild(guild.idLong)
                 val playlist = playlists.firstOrNull { it.uuid == nameOrId }
                     ?: playlists.firstOrNull { nameOrId.toLongOrNull()?.let { id -> it.id == id } == true }
+                    ?: throw DiscordException(AudioMessages.PLAYLIST_NOT_FOUND)
 
-                if (playlist == null) {
-                    throw DiscordException("Playlist not found.")
-                }
-
-                val deleted = playlistService.delete(playlist.id!!, member.idLong)
-                if (deleted) {
-                    context.reply(ephemeral = false, "Deleted playlist **${playlist.uuid}**.")
-                } else {
-                    context.reply(ephemeral = true, "Could not delete the playlist. You may not have permission.")
-                }
+                playlistService.delete(playlist.id!!)
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.PLAYLIST_DELETED, playlist.uuid))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
@@ -163,13 +166,13 @@ class PlaylistCommand(
                 val playlists = playlistService.getByGuild(guild.idLong)
 
                 if (playlists.isEmpty()) {
-                    context.reply(ephemeral = false, "No playlists saved for this server.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.PLAYLIST_LIST_EMPTY))
                     return
                 }
 
                 context.reply(ephemeral = false) {
                     embed {
-                        title = "Playlists"
+                        title = messageService.getMessage(AudioMessages.PLAYLIST_LIST_TITLE)
                         description = buildString {
                             playlists.forEachIndexed { i, pl ->
                                 appendLine("`${i + 1}.` **${pl.uuid}** - ${pl.items.size} track(s)")
@@ -179,7 +182,7 @@ class PlaylistCommand(
                     }
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
@@ -206,31 +209,31 @@ class PlaylistCommand(
 
                 val items = playlist.items
                 if (items.isEmpty()) {
-                    context.reply(ephemeral = false, "Playlist **${playlist.uuid}** is empty.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.PLAYLIST_EMPTY, playlist.uuid))
                     return
                 }
 
                 val display = items.take(20)
                 context.reply(ephemeral = false) {
                     embed {
-                        title = "Playlist: ${playlist.uuid}"
+                        title = messageService.getMessage(AudioMessages.PLAYLIST_SHOW_TITLE, playlist.uuid)
                         description = buildString {
                             display.forEachIndexed { i, item ->
                                 appendLine("`${i + 1}.` ${item.title} - ${formatDuration(item.length)}")
                             }
                             if (items.size > 20) {
                                 appendLine()
-                                appendLine("...and ${items.size - 20} more")
+                                appendLine(messageService.getMessage(AudioMessages.QUEUE_MORE, items.size - 20))
                             }
                         }
                         color = 0x2F3136
                         footer {
-                            name = "${items.size} total track(s)"
+                            name = messageService.getMessage(AudioMessages.PLAYLIST_TOTAL, items.size)
                         }
                     }
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
 

@@ -10,6 +10,8 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.ILavalinkV4AudioService
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
@@ -17,7 +19,8 @@ import java.util.*
 @Component
 class JoinCommand(
     private val playerService: PlayerServiceV4,
-    private val audioService: ILavalinkV4AudioService
+    private val audioService: ILavalinkV4AudioService,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "join", "Join a voice channel",
@@ -41,15 +44,15 @@ class JoinCommand(
 
                 val voiceChannel: VoiceChannel = if (targetChannel != null) {
                     targetChannel as? VoiceChannel
-                        ?: throw DiscordException("Please select a voice channel.")
+                        ?: throw DiscordException(AudioMessages.ERROR_NO_VOICE_CHANNEL_SELECTED)
                 } else {
                     AudioCommandPreconditions.requireVoiceChannel(member)
                 }
 
                 audioService.connect(voiceChannel)
-                context.reply(ephemeral = false, "Joined **${voiceChannel.name}**.")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.JOIN_SUCCESS, voiceChannel.name))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

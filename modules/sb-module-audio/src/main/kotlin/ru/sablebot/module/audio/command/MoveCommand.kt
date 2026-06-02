@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class MoveCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "move", "Move a track to a different position in the queue",
@@ -39,18 +42,18 @@ class MoveCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
 
                 val from = args[options.from].toIntOrNull()
-                    ?: throw DiscordException("Please provide a valid 'from' position.")
+                    ?: throw DiscordException(AudioMessages.MOVE_INVALID_FROM)
                 val to = args[options.to].toIntOrNull()
-                    ?: throw DiscordException("Please provide a valid 'to' position.")
+                    ?: throw DiscordException(AudioMessages.MOVE_INVALID_TO)
 
-                val moved = playerService.moveTo(guild, from - 1, to - 1)
+                val moved = playerService.moveUpcoming(guild, from, to)
                 if (moved) {
-                    context.reply(ephemeral = false, "Moved track from position **$from** to **$to**.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.MOVE_SUCCESS, from, to))
                 } else {
-                    context.reply(ephemeral = true, "Could not move the track. Make sure both positions are valid.")
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.MOVE_FAILED))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

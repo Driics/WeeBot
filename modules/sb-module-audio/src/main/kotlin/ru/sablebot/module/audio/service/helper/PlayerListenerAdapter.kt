@@ -139,16 +139,7 @@ abstract class PlayerListenerAdapter(
 
     // ==================== Instance Management ====================
 
-    protected fun registerInstance(instance: PlaybackInstance): PlaybackInstance {
-        instancesByGuild[instance.guildId] = instance
-        return instance
-    }
-
     protected fun unregisterInstance(instance: PlaybackInstance) {
         instancesByGuild.remove(instance.guildId, instance)
-    }
-
-    protected fun getInstance(guildId: Long): PlaybackInstance? {
-        return instancesByGuild[guildId]
     }
 }

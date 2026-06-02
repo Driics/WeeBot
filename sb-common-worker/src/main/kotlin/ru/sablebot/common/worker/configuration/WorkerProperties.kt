@@ -34,7 +34,10 @@ open class WorkerProperties {
     data class Events(
         var asyncExecution: Boolean = true,
         var corePoolSize: Int = 5,
-        var maxPoolSize: Int = 5
+        var maxPoolSize: Int = 5,
+        // Bounded queue so a stalled listener can't grow the backlog without limit. When full, the default
+        // AbortPolicy rejects (TaskRejectedException) and the rejection is metered — see ContextEventManagerImpl.
+        var queueCapacity: Int = 1000
     )
 
     data class Aiml(

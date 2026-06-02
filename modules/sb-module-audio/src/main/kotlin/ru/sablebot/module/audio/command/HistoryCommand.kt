@@ -8,12 +8,15 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class HistoryCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "history", "Show recently played tracks",
@@ -27,34 +30,32 @@ class HistoryCommand(
             try {
                 val guild = context.guild
                 val instance = AudioCommandPreconditions.requireActivePlayer(guild, playerService)
-                val queue = instance.queueSnapshot()
+                val history = instance.historySnapshot() // already-played tracks, most recent first
 
-                if (queue.isEmpty()) {
-                    context.reply(ephemeral = true, "No tracks have been played yet.")
+                if (history.isEmpty()) {
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.HISTORY_EMPTY))
                     return
                 }
 
-                // Show the full queue as history (tracks already played + current)
-                val display = queue.take(15)
+                val display = history.take(15)
 
                 context.reply(ephemeral = false) {
                     embed {
-                        title = "Recently Played"
+                        title = messageService.getMessage(AudioMessages.HISTORY_TITLE)
                         description = buildString {
                             display.forEachIndexed { i, track ->
-                                val marker = if (i == 0) " (current)" else ""
-                                appendLine("`${i + 1}.` ${track.title ?: "Unknown"} - ${formatDuration(track.lengthMs)}$marker")
+                                appendLine("`${i + 1}.` ${track.title ?: "Unknown"} - ${formatDuration(track.lengthMs)}")
                             }
-                            if (queue.size > 15) {
+                            if (history.size > 15) {
                                 appendLine()
-                                appendLine("...and ${queue.size - 15} more")
+                                appendLine(messageService.getMessage(AudioMessages.QUEUE_MORE, history.size - 15))
                             }
                         }
                         color = 0x2F3136
                     }
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
 

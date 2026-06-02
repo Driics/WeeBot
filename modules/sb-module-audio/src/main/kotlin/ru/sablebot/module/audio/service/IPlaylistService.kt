@@ -8,7 +8,7 @@ import ru.sablebot.common.persistence.entity.PlaylistItem
 
 interface IPlaylistService {
     fun create(member: Member, guild: Guild, name: String, items: List<PlaylistItem>): Playlist
-    fun delete(playlistId: Long, requesterId: Long): Boolean
+    fun delete(playlistId: Long): Boolean
     fun getByGuild(guildId: Long): List<Playlist>
     fun get(playlistId: Long): Playlist?
     fun getByUuid(uuid: String): Playlist?

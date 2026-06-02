@@ -21,6 +21,7 @@ import ru.sablebot.common.worker.configuration.WorkerProperties
 import ru.sablebot.common.worker.shared.service.DiscordService
 import ru.sablebot.module.audio.service.ILavalinkV4AudioService
 import java.net.URI
+import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
@@ -100,7 +101,7 @@ class DefaultAudioServiceImpl(
 
         val guild = channel.guild
         try {
-            withTimeout(10_000) {
+            withTimeout(workerProperties.audio.connection.timeoutMs) {
                 while (!isConnected(guild)) {
                     delay(100)
                 }
@@ -159,8 +160,8 @@ class DefaultAudioServiceImpl(
         }
 
         val discovery = cfg.discovery
-        if (discovery != null && discovery.enabled && discovery.serviceName.isNotBlank()) {
-            scheduler.scheduleWithFixedDelay(::lookUpDiscovery, 60_000L)
+        if (discovery.enabled && discovery.serviceName.isNotBlank()) {
+            scheduler.scheduleWithFixedDelay(::lookUpDiscovery, Duration.ofMillis(60_000L))
         }
 
         // Wait for at least one node to become available with 30s timeout

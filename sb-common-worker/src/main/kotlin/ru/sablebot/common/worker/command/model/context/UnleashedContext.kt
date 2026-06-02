@@ -41,14 +41,16 @@ abstract class UnleashedContext(
 
     abstract suspend fun deferChannelMessage(ephemeral: Boolean): InteractionHook
 
-    fun reply(ephemeral: Boolean, content: String) = reply(ephemeral) {
+    suspend fun reply(ephemeral: Boolean, content: String) = reply(ephemeral) {
         this.content = content
     }
 
-    abstract fun reply(
+    // Suspend so the implementation can acknowledge/send via non-blocking .await() instead of blocking a
+    // pooled coroutine thread with .complete() — a rate-limited burst otherwise starves the message executor.
+    abstract suspend fun reply(
         ephemeral: Boolean,
         builder: InlineMessage<MessageCreateData>.() -> Unit = {}
     ): InteractionMessage
 
-    abstract fun reply(ephemeral: Boolean, builder: MessageCreateData): InteractionMessage
+    abstract suspend fun reply(ephemeral: Boolean, builder: MessageCreateData): InteractionMessage
 }

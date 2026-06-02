@@ -8,6 +8,8 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.ILavalinkV4AudioService
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
@@ -15,7 +17,8 @@ import java.util.*
 @Component
 class DisconnectCommand(
     private val playerService: PlayerServiceV4,
-    private val audioService: ILavalinkV4AudioService
+    private val audioService: ILavalinkV4AudioService,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "disconnect", "Disconnect from the voice channel",
@@ -32,14 +35,14 @@ class DisconnectCommand(
                 AudioCommandPreconditions.requireSameChannel(member, guild, playerService)
 
                 if (!audioService.isConnected(guild)) {
-                    throw DiscordException("I'm not connected to any voice channel.")
+                    throw DiscordException(AudioMessages.ERROR_NOT_CONNECTED)
                 }
 
                 playerService.stop(member, guild)
                 audioService.disconnect(guild)
-                context.reply(ephemeral = false, "Disconnected from the voice channel.")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.DISCONNECT_SUCCESS))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

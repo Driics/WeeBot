@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
 import jakarta.annotation.PreDestroy
 import kotlinx.coroutines.*
+import kotlinx.coroutines.slf4j.MDCContext
 import net.dv8tion.jda.api.events.Event
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent
@@ -97,7 +98,10 @@ class CoroutineLauncher(
         meterRegistry?.counter("sablebot.coroutine.jobs.total", "event_type", eventType)?.increment()
         val sample = meterRegistry?.let { Timer.start(it) }
         val start = System.currentTimeMillis()
-        val job = messageScope.launch(CoroutineName(coroutineName), block = block)
+        // MDCContext() captures the caller thread's MDC and restores it around each resumption, so the
+        // command's commandName/guildId/userId/eventType survive suspension points instead of being lost
+        // when the coroutine resumes on a different pool thread.
+        val job = messageScope.launch(CoroutineName(coroutineName) + MDCContext(), block = block)
 
         job.invokeOnCompletion {
             meterRegistry?.let { registry ->

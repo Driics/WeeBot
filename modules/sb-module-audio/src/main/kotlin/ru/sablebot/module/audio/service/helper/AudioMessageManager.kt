@@ -20,6 +20,7 @@ import ru.sablebot.common.worker.configuration.WorkerProperties
 import ru.sablebot.common.worker.event.service.ContextService
 import ru.sablebot.common.worker.message.service.MessageService
 import ru.sablebot.common.worker.shared.service.DiscordService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.model.FilterPreset
 import ru.sablebot.module.audio.model.PlaybackInstance
 import ru.sablebot.module.audio.model.RepeatMode
@@ -353,7 +354,7 @@ class AudioMessageManager(
         val title = request.title ?: "Unknown Track"
         val author = request.author ?: "Unknown"
         val endReasonText = request.endReason?.let {
-            messageService.getMessage("discord.command.audio.endReason.${it.name.lowercase()}")
+            messageService.getMessage(AudioMessages.END_REASON_PREFIX + it.name.lowercase())
         } ?: "Ended"
 
         val description = buildString {

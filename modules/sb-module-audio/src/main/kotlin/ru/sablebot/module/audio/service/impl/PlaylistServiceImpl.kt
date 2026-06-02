@@ -38,7 +38,7 @@ class PlaylistServiceImpl(
     }
 
     @Transactional
-    override fun delete(playlistId: Long, requesterId: Long): Boolean {
+    override fun delete(playlistId: Long): Boolean {
         val playlist = playlistRepository.findById(playlistId).orElse(null) ?: return false
         playlistRepository.delete(playlist)
         return true

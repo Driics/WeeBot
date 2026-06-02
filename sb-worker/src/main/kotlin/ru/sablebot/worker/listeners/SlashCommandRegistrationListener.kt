@@ -11,69 +11,55 @@ import net.dv8tion.jda.api.interactions.commands.build.*
 import org.springframework.beans.factory.annotation.Autowired
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclaration
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandGroupDeclaration
-import ru.sablebot.common.worker.command.service.CommandDiffer
 import ru.sablebot.common.worker.command.service.CommandsHolderService
 import ru.sablebot.common.worker.command.validation.CommandValidator
 import ru.sablebot.common.worker.event.DiscordEvent
 import ru.sablebot.common.worker.event.listeners.DiscordEventListener
 import ru.sablebot.common.worker.message.model.commands.options.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 
 @DiscordEvent
 class SlashCommandRegistrationListener @Autowired constructor(
     private val holderService: CommandsHolderService,
     private val commandValidator: CommandValidator,
-    private val commandDiffer: CommandDiffer,
 ) : DiscordEventListener() {
     companion object {
         private val logger = KotlinLogging.logger {}
     }
 
+    // ReadyEvent fires once per shard, but global commands are application-wide, so register exactly once.
+    private val registered = AtomicBoolean(false)
+
     override fun onReady(event: ReadyEvent) {
+        if (!registered.compareAndSet(false, true)) {
+            logger.debug { "Slash commands already registered; skipping for shard ${event.jda.shardInfo.shardId}" }
+            return
+        }
+
         logger.info { "=== Starting slash command registration ===" }
 
+        val commands = holderService.dslCommands.values
+
+        // Fail fast on malformed declarations instead of pushing a known-bad set that Discord rejects with an opaque 400.
         try {
-            // Validate DSL commands before registration
-            val commandCount = holderService.dslCommands.values.size
-            logger.info { "Validating $commandCount command(s)" }
-            commandValidator.validate(holderService.dslCommands.values)
-            logger.info { "Validation passed" }
+            commandValidator.validate(commands)
+        } catch (e: IllegalStateException) {
+            logger.error(e) { "Slash command validation FAILED — commands will NOT be registered. Fix the declarations." }
+            return
+        }
 
-            // Retrieve currently registered commands from Discord
-            logger.info { "Retrieving registered commands from Discord" }
-            val remoteCommands = event.jda.retrieveCommands().complete()
-            logger.info { "Retrieved ${remoteCommands.size} registered command(s) from Discord" }
-
-            // Prepare DSL commands for registration
-            val allCommands = holderService.dslCommands.values.map { toDslJdaDeclaration(it) }
-
-            logger.info { "Prepared ${allCommands.size} DSL command(s) for registration" }
-
-            // Compute diff between local and remote commands
-            logger.info { "Computing diff between local and remote commands" }
-            val diff = commandDiffer.computeDiff(allCommands, remoteCommands)
-
-            // Log diff summary
-            logger.info {
-                "Diff summary: ${diff.toAdd.size} to add, ${diff.toUpdate.size} to update, " +
-                "${diff.toRemove.size} to remove, ${diff.unchanged.size} unchanged"
-            }
-
-            // Skip updateCommands() if no changes detected
-            if (diff.isEmpty()) {
-                logger.info { "No changes detected - skipping Discord API call" }
-                logger.info { "Successfully completed global command registration (no updates needed)" }
-            } else {
-                event.jda.updateCommands()
-                    .addCommands(allCommands)
-                    .queue(
-                        {
-                            logger.info { "Successfully registered ${allCommands.size} command(s) to Discord" }
-                            logger.info { "Successfully completed global command registration" }
-                        },
-                        { error -> logger.error(error) { "Failed to update commands to Discord" } }
-                    )
-            }
+        // updateCommands() is a bulk overwrite (HTTP PUT): Discord no-ops a byte-identical set, so calling it
+        // unconditionally every startup is safe and idempotent — no local/remote diff needed.
+        try {
+            val allCommands = commands.map { toDslJdaDeclaration(it) }
+            logger.info { "Registering ${allCommands.size} command(s) to Discord (bulk overwrite)" }
+            event.jda.updateCommands()
+                .addCommands(allCommands)
+                .queue(
+                    { logger.info { "Successfully registered ${allCommands.size} command(s) to Discord" } },
+                    { error -> logger.error(error) { "Failed to update commands to Discord" } }
+                )
         } catch (e: Exception) {
             logger.error(e) { "Failed to register global commands" }
         }
@@ -161,9 +147,23 @@ class SlashCommandRegistrationListener @Autowired constructor(
                             interactionOption.description,
                             interactionOption.required
                         ).apply {
-                            if (interactionOption.autocompleteExecutor != null) {
-                                isAutoComplete = true
+                            // Wire declared choices into JDA, otherwise the option registers as free text.
+                            interactionOption.choices.forEach { choice ->
+                                when (choice) {
+                                    is StringDiscordOptionReference.Choice.RawChoice ->
+                                        addChoice(choice.name, choice.value)
+                                }
                             }
+                            // Apply the declared length range (choices and length are mutually exclusive in
+                            // Discord, but a command should not declare both).
+                            interactionOption.range?.let { range ->
+                                setMinLength(range.first)
+                                setMaxLength(range.last)
+                            }
+                            // Autocomplete is intentionally NOT enabled: nothing dispatches
+                            // CommandAutoCompleteInteractionEvent to autocompleteExecutor yet, so emitting the
+                            // flag would advertise a never-resolving feature.
+                            // TODO(autocomplete): wire a dispatcher, then set isAutoComplete when an executor exists.
                         }
                     )
 

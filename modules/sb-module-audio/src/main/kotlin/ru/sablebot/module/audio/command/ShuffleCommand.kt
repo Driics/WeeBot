@@ -8,12 +8,15 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class ShuffleCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "shuffle", "Shuffle the upcoming tracks in the queue",
@@ -31,12 +34,12 @@ class ShuffleCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
                 val shuffled = playerService.shuffle(guild)
                 if (shuffled) {
-                    context.reply(ephemeral = false, "Shuffled the upcoming tracks.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.QUEUE_SHUFFLED))
                 } else {
-                    context.reply(ephemeral = true, "Not enough tracks to shuffle.")
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.SHUFFLE_NOT_ENOUGH))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

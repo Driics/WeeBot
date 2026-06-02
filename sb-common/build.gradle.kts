@@ -27,6 +27,7 @@ dependencies {
     api(libs.kotlinx.serialization.json)
 
     implementation(libs.kotlin.reflect)
+    implementation(libs.kotlinx.coroutines.slf4j)
     api(libs.caffeine)
 
     compileOnly(libs.micrometer.core)

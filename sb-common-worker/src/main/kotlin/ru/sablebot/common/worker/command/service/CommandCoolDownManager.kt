@@ -21,6 +21,20 @@ class CommandCoolDownManager(
 
     private fun key(userId: Long, commandName: String) = "$userId:$commandName"
 
+    /**
+     * Atomically checks and records the cooldown in a single operation, eliminating the check-then-act
+     * race that let two concurrent (e.g. double-clicked) invocations both pass before either recorded usage.
+     *
+     * @return `true` if the command may run now (usage recorded), `false` if the user is still on cooldown.
+     */
+    fun tryAcquire(userId: Long, commandName: String): Boolean {
+        // Caffeine's asMap() honours expireAfterWrite, so an expired entry is treated as absent.
+        val existing = cache.asMap().putIfAbsent(key(userId, commandName), System.currentTimeMillis())
+        if (existing == null) return true
+        meterRegistry.counter("sablebot.commands.cooldown.hits", "command", commandName).increment()
+        return false
+    }
+
     fun isOnCooldown(userId: Long, commandName: String): Boolean {
         val lastUsage = cache.getIfPresent(key(userId, commandName)) ?: return false
         val remaining = cooldownMs - (System.currentTimeMillis() - lastUsage)

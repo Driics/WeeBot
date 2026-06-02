@@ -9,6 +9,8 @@ import net.dv8tion.jda.api.utils.messages.MessageEditBuilder
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import ru.sablebot.common.worker.event.listeners.DiscordEventListener
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.model.PlaybackInstance
 import ru.sablebot.module.audio.model.TrackRequest
 import ru.sablebot.module.audio.service.PlayerServiceV4
@@ -16,7 +18,8 @@ import java.awt.Color
 
 @Component
 class QueuePaginationHandler(
-    @Lazy private val playerService: PlayerServiceV4
+    @Lazy private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : DiscordEventListener() {
 
     companion object {
@@ -45,7 +48,7 @@ class QueuePaginationHandler(
         }
 
         val instance = playerService.get(guildId) ?: run {
-            event.reply("No active player for this server.").setEphemeral(true).queue()
+            event.reply(messageService.getMessage(AudioMessages.ERROR_NO_ACTIVE_PLAYER)).setEphemeral(true).queue()
             return
         }
 
@@ -57,11 +60,14 @@ class QueuePaginationHandler(
         // Extract current page from the embed footer (if available)
         val currentPage = extractCurrentPage(event)
 
+        // Clamp BOTH directions to the valid range — currentPage is parsed from a possibly-stale
+        // footer, so on a shrunk queue an unclamped page would cause an out-of-bounds subList.
+        val lastPage = (totalPages - 1).coerceAtLeast(0)
         val newPage = when (action) {
-            "prev" -> (currentPage - 1).coerceAtLeast(0)
-            "next" -> (currentPage + 1).coerceAtMost(totalPages - 1)
+            "prev" -> currentPage - 1
+            "next" -> currentPage + 1
             else -> currentPage
-        }
+        }.coerceIn(0, lastPage)
 
         val embed = buildQueuePageEmbed(instance, upcoming, newPage, totalPages)
         val buttons = buildPaginationButtons(guildId, newPage, totalPages)
@@ -86,21 +92,21 @@ class QueuePaginationHandler(
         val current = instance.currentOrNull()
 
         val builder = EmbedBuilder()
-            .setTitle("\uD83C\uDFB6 Queue")
+            .setTitle("\uD83C\uDFB6 " + messageService.getMessage(AudioMessages.QUEUE_HEADER))
             .setColor(Color(EMBED_COLOR))
 
         // Show currently playing track
         if (current != null) {
-            val duration = if (current.isStream) "\uD83D\uDD34 LIVE" else formatDuration(current.lengthMs)
+            val duration = if (current.isStream) "\uD83D\uDD34 " + messageService.getMessage(AudioMessages.TRACK_LIVE) else formatDuration(current.lengthMs)
             builder.addField(
-                "Now Playing",
-                "**${current.title ?: "Unknown"}** by ${current.author ?: "Unknown"} [$duration]",
+                messageService.getMessage(AudioMessages.NOW_PLAYING),
+                "**${current.title ?: "Unknown"}** ${messageService.getMessage(AudioMessages.PANEL_BY, current.author ?: "Unknown")} [$duration]",
                 false
             )
         }
 
         if (upcoming.isEmpty()) {
-            builder.setDescription("The queue is empty.")
+            builder.setDescription(messageService.getMessage(AudioMessages.QUEUE_EMPTY))
         } else {
             val startIndex = page * TRACKS_PER_PAGE
             val endIndex = minOf(startIndex + TRACKS_PER_PAGE, upcoming.size)
@@ -109,8 +115,8 @@ class QueuePaginationHandler(
             val description = buildString {
                 pageItems.forEachIndexed { index, request ->
                     val position = startIndex + index + 1
-                    val duration = if (request.isStream) "\uD83D\uDD34 LIVE" else formatDuration(request.lengthMs)
-                    append("`$position.` **${request.title ?: "Unknown"}** by ${request.author ?: "Unknown"} [$duration]\n")
+                    val duration = if (request.isStream) "\uD83D\uDD34 " + messageService.getMessage(AudioMessages.TRACK_LIVE) else formatDuration(request.lengthMs)
+                    append("`$position.` **${request.title ?: "Unknown"}** ${messageService.getMessage(AudioMessages.PANEL_BY, request.author ?: "Unknown")} [$duration]\n")
                 }
             }
             builder.setDescription(description)

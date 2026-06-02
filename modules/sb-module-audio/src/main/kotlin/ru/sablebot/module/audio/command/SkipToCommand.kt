@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class SkipToCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "skipto", "Jump to a specific track in the queue",
@@ -38,16 +41,16 @@ class SkipToCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
 
                 val index = args[options.position].toIntOrNull()
-                    ?: throw DiscordException("Please provide a valid track number.")
+                    ?: throw DiscordException(AudioMessages.ERROR_INVALID_TRACK_NUMBER)
 
-                val track = playerService.skipTo(guild, index - 1)
+                val track = playerService.skipToUpcoming(guild, index)
                 if (track != null) {
-                    context.reply(ephemeral = false, "Jumped to **${track.title ?: "Unknown"}**.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.SKIP_TO_JUMPED, track.title ?: "Unknown"))
                 } else {
-                    context.reply(ephemeral = true, "Invalid position. Check the queue for available tracks.")
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.ERROR_POSITION_OUT_OF_RANGE))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
