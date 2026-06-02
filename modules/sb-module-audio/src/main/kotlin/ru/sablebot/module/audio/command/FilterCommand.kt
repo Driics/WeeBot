@@ -10,13 +10,16 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
 import ru.sablebot.common.worker.message.model.commands.options.StringDiscordOptionReference
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.model.FilterPreset
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class FilterCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "filter", "Apply an audio filter preset",
@@ -52,16 +55,16 @@ class FilterCommand(
 
                 val presetStr = args[options.preset]
                 val preset = FilterPreset.fromName(presetStr)
-                    ?: throw DiscordException("Unknown filter preset.")
+                    ?: throw DiscordException(AudioMessages.ERROR_UNKNOWN_FILTER)
 
                 playerService.applyFilter(guild, preset)
                 if (preset == FilterPreset.NONE) {
-                    context.reply(ephemeral = false, "Removed all audio filters.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.FILTER_CLEARED))
                 } else {
-                    context.reply(ephemeral = false, "Applied **${preset.displayName}** filter.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.FILTER_APPLIED, preset.displayName))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

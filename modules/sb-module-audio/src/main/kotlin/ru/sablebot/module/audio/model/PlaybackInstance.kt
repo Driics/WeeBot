@@ -150,6 +150,37 @@ class PlaybackInstance(
         return track
     }
 
+    // ---- Upcoming-relative operations ----
+    // The queue is presented to users 1-based starting from the first track AFTER the current one
+    // (see /queue), so position N maps to the full-playlist index cursor + N.
+
+    /** Remove the track at the given 1-based upcoming position. */
+    @Synchronized
+    fun removeUpcoming(position: Int): TrackRequest? {
+        if (cursor < 0 || position < 1) return null
+        return removeByIndex(cursor + position)
+    }
+
+    /** Move a track between two 1-based upcoming positions. */
+    @Synchronized
+    fun moveUpcoming(from: Int, to: Int): Boolean {
+        if (cursor < 0 || from < 1 || to < 1) return false
+        return moveTo(cursor + from, cursor + to)
+    }
+
+    /** Jump to the track at the given 1-based upcoming position. */
+    @Synchronized
+    fun skipToUpcoming(position: Int): TrackRequest? {
+        if (cursor < 0 || position < 1) return null
+        return skipTo(cursor + position)
+    }
+
+    /** Already-played tracks (those before the cursor), most-recent first, excluding the current track. */
+    @Synchronized
+    fun historySnapshot(): List<TrackRequest> =
+        if (cursor <= 0 || playlist.isEmpty()) emptyList()
+        else playlist.subList(0, cursor).toList().asReversed()
+
     /**
      * Clear the queue but keep the currently playing track.
      * Returns the number of removed tracks.

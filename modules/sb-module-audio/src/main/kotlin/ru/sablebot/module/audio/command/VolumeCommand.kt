@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class VolumeCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "volume", "Set the playback volume",
@@ -38,15 +41,15 @@ class VolumeCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
 
                 val volume = args[options.level].toIntOrNull()
-                    ?: throw DiscordException("Please provide a valid number between 1 and 150.")
+                    ?: throw DiscordException(AudioMessages.ERROR_INVALID_VOLUME)
                 if (volume !in 1..150) {
-                    throw DiscordException("Volume must be between 1 and 150.")
+                    throw DiscordException(AudioMessages.ERROR_INVALID_VOLUME)
                 }
 
                 playerService.setVolume(guild, volume)
-                context.reply(ephemeral = false, "Volume set to **$volume%**.")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.VOLUME_SET, volume))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

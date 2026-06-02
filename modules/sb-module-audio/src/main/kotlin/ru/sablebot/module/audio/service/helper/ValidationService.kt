@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service
 import ru.sablebot.common.model.exception.ValidationException
 import ru.sablebot.common.persistence.entity.MusicConfig
 import ru.sablebot.common.service.MusicConfigService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.model.PlaybackInstance
 import ru.sablebot.module.audio.model.TrackRequest
 import ru.sablebot.module.audio.service.PlayerServiceV4
@@ -38,14 +39,14 @@ class ValidationService(
         val instance: PlaybackInstance? = playerService.get(requestedBy.guild)
 
         if (track.isStream == true && (cfg == null || !cfg.streamsEnabled)) {
-            throw ValidationException("discord.command.audio.queue.limits.streams")
+            throw ValidationException(AudioMessages.LIMIT_STREAMS)
         }
 
         if (instance != null) {
             if (queueLimit != null) {
                 val userQueue = instance.queueSnapshot(requestedBy)
                 if (userQueue.size >= queueLimit) {
-                    throw ValidationException("discord.command.audio.queue.limits.items", queueLimit)
+                    throw ValidationException(AudioMessages.LIMIT_ITEMS, queueLimit)
                 }
             }
 
@@ -53,13 +54,13 @@ class ValidationService(
                 val duplicates = instance.queueSnapshot()
                     .count { queued -> sameTrack(queued, track) }
                 if (duplicates >= duplicateLimit) {
-                    throw ValidationException("discord.command.audio.queue.limits.duplicates", duplicateLimit)
+                    throw ValidationException(AudioMessages.LIMIT_DUPLICATES, duplicateLimit)
                 }
             }
         }
 
         if (track.isStream != true && durationLimitMin != null && (track.lengthMs ?: 0) >= durationLimitMin * 60_000) {
-            throw ValidationException("discord.command.audio.queue.limits.duration", durationLimitMin)
+            throw ValidationException(AudioMessages.LIMIT_DURATION, durationLimitMin)
         }
     }
 
@@ -78,7 +79,7 @@ class ValidationService(
         val instance: PlaybackInstance? = playerService.get(requestedBy.guild)
 
         if (!playlistRequested || cfg == null || cfg.playlistEnabled != true) {
-            throw ValidationException("discord.command.audio.queue.limits.playlists")
+            throw ValidationException(AudioMessages.LIMIT_PLAYLISTS)
         }
 
         var filtered = tracks
@@ -87,7 +88,7 @@ class ValidationService(
         if (filtered.isNotEmpty() && !cfg.streamsEnabled) {
             filtered = filtered.filter { it.isStream != true }
             if (filtered.isEmpty()) {
-                throw ValidationException("discord.command.audio.queue.limits.streams")
+                throw ValidationException(AudioMessages.LIMIT_STREAMS)
             }
         }
 
@@ -96,7 +97,7 @@ class ValidationService(
             val maxMs = durationLimitMin * 60_000
             filtered = filtered.filter { it.isStream == true || (it.lengthMs ?: 0) < maxMs }
             if (filtered.isEmpty()) {
-                throw ValidationException("discord.command.audio.queue.limits.duration.playlist", durationLimitMin)
+                throw ValidationException(AudioMessages.LIMIT_DURATION_PLAYLIST, durationLimitMin)
             }
         }
 
@@ -107,12 +108,12 @@ class ValidationService(
                 queue.count { queued -> sameTrack(queued, candidate) } < duplicateLimit
             }
             if (filtered.isEmpty()) {
-                throw ValidationException("discord.command.audio.queue.limits.duplicates.playlist", duplicateLimit)
+                throw ValidationException(AudioMessages.LIMIT_DUPLICATES_PLAYLIST, duplicateLimit)
             }
         }
 
         if (filtered.isEmpty()) {
-            throw ValidationException("discord.command.audio.queue.limits.playlistEmpty")
+            throw ValidationException(AudioMessages.LIMIT_PLAYLIST_EMPTY)
         }
 
         // queue slots per user
@@ -120,7 +121,7 @@ class ValidationService(
             val userQueue = instance.queueSnapshot(requestedBy)
             val availableSlots = queueLimit.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() - userQueue.size
             if (availableSlots <= 0) {
-                throw ValidationException("discord.command.audio.queue.limits.items", queueLimit)
+                throw ValidationException(AudioMessages.LIMIT_ITEMS, queueLimit)
             }
             if (filtered.size > availableSlots) {
                 filtered = filtered.take(availableSlots)

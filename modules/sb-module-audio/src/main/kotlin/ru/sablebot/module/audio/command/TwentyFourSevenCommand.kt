@@ -8,12 +8,15 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class TwentyFourSevenCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "247", "Toggle 24/7 mode (bot stays in voice channel)",
@@ -34,12 +37,12 @@ class TwentyFourSevenCommand(
                 playerService.set247(guild, newState)
 
                 if (newState) {
-                    context.reply(ephemeral = false, "24/7 mode **enabled**. I will stay in the voice channel.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.MODE_247_ENABLED))
                 } else {
-                    context.reply(ephemeral = false, "24/7 mode **disabled**. I will leave after inactivity.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.MODE_247_DISABLED))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

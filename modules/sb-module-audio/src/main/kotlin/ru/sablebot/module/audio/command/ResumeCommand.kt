@@ -8,12 +8,15 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class ResumeCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "resume", "Resume the paused playback",
@@ -31,12 +34,12 @@ class ResumeCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
                 val resumed = playerService.resume(guild)
                 if (resumed) {
-                    context.reply(ephemeral = false, "Resumed playback.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.RESUME_SUCCESS))
                 } else {
-                    context.reply(ephemeral = true, "Playback is not paused.")
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.RESUME_NOT_PAUSED))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class QueueCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "queue", "Show the current queue",
@@ -47,16 +50,16 @@ class QueueCommand(
 
                 context.reply(ephemeral = false) {
                     embed {
-                        title = "Queue"
+                        title = messageService.getMessage(AudioMessages.QUEUE_HEADER)
                         color = 0x2F3136
 
                         if (current != null) {
                             description = buildString {
-                                appendLine("**Now Playing:**")
+                                appendLine("**${messageService.getMessage(AudioMessages.NOW_PLAYING)}:**")
                                 appendLine("${current.title ?: "Unknown"} - ${formatDuration(current.lengthMs)}")
                                 appendLine()
                                 if (pageItems.isNotEmpty()) {
-                                    appendLine("**Up Next:**")
+                                    appendLine("**${messageService.getMessage(AudioMessages.PANEL_UP_NEXT)}:**")
                                     pageItems.forEachIndexed { i, track ->
                                         appendLine(
                                             "`${startIndex + i + 1}.` ${track.title ?: "Unknown"} - ${
@@ -67,11 +70,11 @@ class QueueCommand(
                                         )
                                     }
                                 } else if (upcoming.isEmpty()) {
-                                    appendLine("No upcoming tracks.")
+                                    appendLine(messageService.getMessage(AudioMessages.QUEUE_NO_UPCOMING))
                                 }
                             }
                         } else {
-                            description = "The queue is empty."
+                            description = messageService.getMessage(AudioMessages.QUEUE_EMPTY)
                         }
 
                         footer {
@@ -81,7 +84,7 @@ class QueueCommand(
                     }
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
 

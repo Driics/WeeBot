@@ -1,6 +1,7 @@
 package ru.sablebot.module.audio.interaction
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,6 +13,8 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import ru.sablebot.common.service.MusicConfigService
 import ru.sablebot.common.worker.event.listeners.DiscordEventListener
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.model.RepeatMode
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import ru.sablebot.module.audio.service.helper.AudioMessageManager
@@ -26,7 +29,8 @@ import ru.sablebot.module.audio.service.helper.AudioMessageManager.Companion.BTN
 class PlayerButtonHandler(
     @Lazy private val playerService: PlayerServiceV4,
     private val musicConfigService: MusicConfigService,
-    @Lazy private val messageManager: AudioMessageManager
+    @Lazy private val messageManager: AudioMessageManager,
+    private val messageService: MessageService
 ) : DiscordEventListener() {
 
     companion object {
@@ -66,19 +70,19 @@ class PlayerButtonHandler(
     private fun checkPreconditions(event: ButtonInteractionEvent, member: Member, guild: Guild): Boolean {
         // Check if player is active
         if (!playerService.isActive(guild)) {
-            event.reply("Nothing is playing right now.").setEphemeral(true).queue()
+            event.reply(messageService.getMessage(AudioMessages.ERROR_NO_ACTIVE_PLAYER)).setEphemeral(true).queue()
             return false
         }
 
         // Check if user has access
         if (!playerService.hasAccess(member)) {
-            event.reply("You don't have permission to control the player.").setEphemeral(true).queue()
+            event.reply(messageService.getMessage(AudioMessages.ERROR_NO_PERMISSION)).setEphemeral(true).queue()
             return false
         }
 
         // Check if user is in a voice channel
         if (!playerService.isInChannel(member)) {
-            event.reply("You need to be in the same voice channel as the bot.").setEphemeral(true).queue()
+            event.reply(messageService.getMessage(AudioMessages.ERROR_NOT_SAME_CHANNEL)).setEphemeral(true).queue()
             return false
         }
 
@@ -91,6 +95,8 @@ class PlayerButtonHandler(
             try {
                 playerService.pause(guild)
                 messageManager.refreshPanel(guild.idLong)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Failed to pause for guild ${guild.idLong}" }
             }
@@ -103,6 +109,8 @@ class PlayerButtonHandler(
             try {
                 playerService.resume(guild)
                 messageManager.refreshPanel(guild.idLong)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Failed to resume for guild ${guild.idLong}" }
             }

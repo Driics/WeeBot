@@ -29,7 +29,7 @@ interface PlayerServiceV4 {
 
     fun skipTrack(member: Member, guild: Guild)
 
-    fun removeByIndex(guild: Guild, index: Int): TrackRequest?
+    fun removeUpcoming(guild: Guild, position: Int): TrackRequest?
 
     fun shuffle(guild: Guild): Boolean
 
@@ -60,8 +60,8 @@ interface PlayerServiceV4 {
     suspend fun seek(guild: Guild, positionMs: Long): Boolean
     suspend fun setVolume(guild: Guild, volume: Int): Boolean
     suspend fun applyFilter(guild: Guild, preset: FilterPreset): Boolean
-    fun moveTo(guild: Guild, from: Int, to: Int): Boolean
-    fun skipTo(guild: Guild, index: Int): TrackRequest?
+    fun moveUpcoming(guild: Guild, from: Int, to: Int): Boolean
+    fun skipToUpcoming(guild: Guild, position: Int): TrackRequest?
     fun clearQueue(guild: Guild): Int
     fun set247(guild: Guild, enabled: Boolean)
 }

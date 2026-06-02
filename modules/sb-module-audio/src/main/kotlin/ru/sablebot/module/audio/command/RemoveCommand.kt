@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class RemoveCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "remove", "Remove a track from the queue",
@@ -38,19 +41,16 @@ class RemoveCommand(
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
 
                 val index = args[options.position].toIntOrNull()
-                    ?: throw DiscordException("Please provide a valid track number.")
+                    ?: throw DiscordException(AudioMessages.ERROR_INVALID_TRACK_NUMBER)
 
-                val removed = playerService.removeByIndex(guild, index - 1)
+                val removed = playerService.removeUpcoming(guild, index)
                 if (removed != null) {
-                    context.reply(ephemeral = false, "Removed **${removed.title ?: "Unknown"}** from the queue.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.REMOVE_TITLE, removed.title ?: "Unknown"))
                 } else {
-                    context.reply(
-                        ephemeral = true,
-                        "Could not remove the track. Make sure the position is valid and it's not the currently playing track."
-                    )
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.REMOVE_FAILED))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }

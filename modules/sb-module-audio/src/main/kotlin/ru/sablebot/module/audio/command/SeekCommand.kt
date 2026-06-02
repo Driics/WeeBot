@@ -9,12 +9,15 @@ import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrappe
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
 import ru.sablebot.common.worker.message.model.commands.options.ApplicationCommandOptions
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class SeekCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "seek", "Seek to a position in the current track",
@@ -37,20 +40,18 @@ class SeekCommand(
                 AudioCommandPreconditions.requireSameChannel(member, guild, playerService)
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
 
-                context.deferChannelMessage(false)
-
                 val input = args[options.position]
                 val positionMs = parsePosition(input)
-                    ?: throw DiscordException("Invalid position format. Use `1:30` or `90` (seconds).")
+                    ?: throw DiscordException(AudioMessages.ERROR_INVALID_SEEK)
 
                 val seeked = playerService.seek(guild, positionMs)
                 if (seeked) {
-                    context.reply(ephemeral = false, "Seeked to **${formatDuration(positionMs)}**.")
+                    context.reply(ephemeral = false, messageService.getMessage(AudioMessages.SEEK_SUCCESS, formatDuration(positionMs)))
                 } else {
-                    context.reply(ephemeral = true, "Unable to seek in the current track.")
+                    context.reply(ephemeral = true, messageService.getMessage(AudioMessages.ERROR_SEEK_NOT_SUPPORTED))
                 }
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
 

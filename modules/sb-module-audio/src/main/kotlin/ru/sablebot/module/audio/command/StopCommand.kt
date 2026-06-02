@@ -8,12 +8,15 @@ import ru.sablebot.common.worker.command.model.context.ApplicationCommandContext
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandDeclarationWrapper
 import ru.sablebot.common.worker.command.model.dsl.SlashCommandExecutor
 import ru.sablebot.common.worker.command.model.dsl.slashCommand
+import ru.sablebot.common.worker.message.service.MessageService
+import ru.sablebot.module.audio.i18n.AudioMessages
 import ru.sablebot.module.audio.service.PlayerServiceV4
 import java.util.*
 
 @Component
 class StopCommand(
-    private val playerService: PlayerServiceV4
+    private val playerService: PlayerServiceV4,
+    private val messageService: MessageService
 ) : SlashCommandDeclarationWrapper {
     override fun command() = slashCommand(
         "stop", "Stop playback and clear the queue",
@@ -30,9 +33,9 @@ class StopCommand(
                 AudioCommandPreconditions.requireSameChannel(member, guild, playerService)
                 AudioCommandPreconditions.requireActivePlayer(guild, playerService)
                 playerService.stop(member, guild)
-                context.reply(ephemeral = false, "Stopped playback and cleared the queue.")
+                context.reply(ephemeral = false, messageService.getMessage(AudioMessages.STOP_SUCCESS))
             } catch (e: DiscordException) {
-                context.reply(ephemeral = true, e.message ?: "An error occurred")
+                context.reply(ephemeral = true, messageService.getMessage(e.message ?: AudioMessages.ERROR_UNEXPECTED, *e.arguments))
             }
         }
     }
